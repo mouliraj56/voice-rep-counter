@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1020" />
+  <title>RepVoice – Physio Rep Counter</title>
+  <link rel="stylesheet" href="style.css?v=4" />
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3l2-6 4 12 2-6h7"/></svg>
+        </span>
+        <div>
+          <strong>RepVoice</strong>
+          <small>Physio rep counter</small>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="btnVoiceCmd" class="chip" type="button" title="Say: pause, resume, skip, stop">
+          <span class="dot"></span><span id="voiceCmdLabel">Voice commands off</span>
+        </button>
+        <button id="btnSettings" class="icon-btn" type="button" aria-label="Settings">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="grid">
+      <aside class="card list-card">
+        <div class="card-head">
+          <h2>Exercises</h2>
+          <button id="btnAdd" class="btn small ghost" type="button">+ Add</button>
+        </div>
+        <ul id="exList" class="ex-list"></ul>
+        <div class="today">
+          <div class="today-row"><span>Today's progress</span><strong id="todayText">0 / 0 sets</strong></div>
+          <div class="today-bar"><i id="todayFill"></i></div>
+        </div>
+      </aside>
+
+      <section id="player" class="card player">
+        <div class="player-head">
+          <div>
+            <p id="phaseLabel" class="eyebrow">Ready</p>
+            <h1 id="exName">Exercise</h1>
+            <p id="exMeta" class="muted"></p>
+          </div>
+          <button id="btnEdit" class="btn small ghost" type="button">Edit</button>
+        </div>
+
+        <div class="player-body">
+        <div id="guide" class="guide">
+          <svg id="guideSvg" viewBox="0 -24 320 244" role="img" aria-label="Exercise animation"></svg>
+          <p id="focusPill" class="focus-pill"></p>
+          <p id="guideHow" class="guide-how"></p>
+          <p id="guideCaution" class="caution"></p>
+        </div>
+
+        <div class="counter">
+        <div class="ring-wrap">
+          <svg class="ring" viewBox="0 0 260 260" aria-hidden="true">
+            <defs>
+              <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" style="stop-color:var(--accent)"/>
+                <stop offset="1" style="stop-color:var(--accent-2)"/>
+              </linearGradient>
+            </defs>
+            <circle class="ring-track" cx="130" cy="130" r="112"/>
+            <circle id="ringBar" class="ring-bar" cx="130" cy="130" r="112"/>
+          </svg>
+          <div class="ring-center" aria-live="polite">
+            <span id="count" class="count">0</span>
+            <span id="countOf" class="count-of">of 10 reps</span>
+          </div>
+        </div>
+
+        <div class="phase-bar" aria-hidden="true"><i id="phaseFill"></i></div>
+        <div id="setDots" class="set-dots"></div>
+
+        <div class="controls">
+          <button id="btnStop" class="btn round ghost" type="button" title="Stop" aria-label="Stop">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+          </button>
+          <button id="btnMain" class="btn round primary big" type="button" aria-label="Start">
+            <span id="mainIcon"></span>
+          </button>
+          <button id="btnSkip" class="btn round ghost" type="button" title="Skip" aria-label="Skip">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M5 5l9 7-9 7V5zm11 0h3v14h-3V5z"/></svg>
+          </button>
+        </div>
+        <p id="mainLabel" class="hint">Press Start or hit Space</p>
+
+        <label class="switch-row">
+          <input id="autoAdvance" type="checkbox" />
+          <span class="switch"></span>
+          <span>Continue to the next exercise automatically</span>
+        </label>
+        </div>
+        </div>
+
+        <p id="exNotes" class="notes"></p>
+      </section>
+    </main>
+
+    <footer class="foot">Guidance only – follow the plan from your physiotherapist.</footer>
+  </div>
+
+  <!-- Settings -->
+  <dialog id="dlgSettings" class="dialog">
+    <form method="dialog" class="dlg-form">
+      <div class="dlg-head">
+        <h2>Settings</h2>
+        <button class="icon-btn" value="close" aria-label="Close">✕</button>
+      </div>
+
+      <div class="dlg-body">
+        <h3>Voice</h3>
+        <label class="field"><span>Voice</span>
+          <input id="voiceSearch" type="search" placeholder="Search voices, e.g. David, India, English" autocomplete="off" />
+          <select id="voiceSelect" data-set="voiceURI"></select>
+          <small id="voiceCount" class="muted tiny"></small>
+        </label>
+        <label class="field"><span>Speed <output data-out="rate"></output></span>
+          <input type="range" min="0.5" max="1.6" step="0.05" data-set="rate" />
+        </label>
+        <label class="field"><span>Pitch <output data-out="pitch"></output></span>
+          <input type="range" min="0.5" max="1.5" step="0.05" data-set="pitch" />
+        </label>
+        <label class="field"><span>Volume <output data-out="volume"></output></span>
+          <input type="range" min="0.1" max="1" step="0.05" data-set="volume" />
+        </label>
+        <button id="btnTestVoice" class="btn small ghost" type="button">▶ Test voice</button>
+
+        <h3>Counting</h3>
+        <label class="field"><span>Count</span>
+          <select data-set="countDir">
+            <option value="up">Up (1, 2, 3 …)</option>
+            <option value="down">Down (10, 9, 8 …)</option>
+          </select>
+        </label>
+        <label class="field"><span>Get-ready countdown (seconds)</span>
+          <input type="number" min="0" max="30" step="1" data-set="countdown" />
+        </label>
+        <label class="field"><span>Muscle-focus coaching lines</span>
+          <select data-set="coachEvery">
+            <option value="0">Off</option>
+            <option value="1">Every rep</option>
+            <option value="2">Every 2nd rep</option>
+            <option value="3">Every 3rd rep</option>
+            <option value="5">Every 5th rep</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" data-set="showGuide" /><span>Show exercise animation</span></label>
+        <label class="check"><input type="checkbox" data-set="guide3d" /><span>3D animation (drag to rotate)</span></label>
+        <label class="check"><input type="checkbox" data-set="cues" /><span>Say “hold” and “down” cues</span></label>
+        <label class="check"><input type="checkbox" data-set="encourage" /><span>Encouragement (halfway, last one)</span></label>
+        <label class="check"><input type="checkbox" data-set="beep" /><span>Beeps for countdown and set end</span></label>
+
+        <h3>Look</h3>
+        <label class="field"><span>Theme</span>
+          <select data-set="theme">
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+            <option value="auto">Match system</option>
+          </select>
+        </label>
+        <div class="field"><span>Accent colour</span>
+          <div id="swatches" class="swatches"></div>
+        </div>
+
+        <h3>Data</h3>
+        <div class="row-btns">
+          <button id="btnClearToday" class="btn small ghost" type="button">Clear today's progress</button>
+          <button id="btnResetAll" class="btn small danger" type="button">Restore prescribed plan</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Exercise library -->
+  <dialog id="dlgLib" class="dialog wide">
+    <div class="dlg-form">
+      <div class="dlg-head">
+        <h2>Exercise library</h2>
+        <button id="btnLibClose" class="icon-btn" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="lib-top">
+        <input id="libSearch" type="search" placeholder="Search e.g. quads, SLR, bridge, calf…" />
+        <div id="libCats" class="chips"></div>
+        <div id="libStages" class="chips small"></div>
+      </div>
+      <div class="lib-main">
+        <ul id="libList" class="lib-list"></ul>
+        <div class="lib-preview">
+          <svg id="libSvg" viewBox="0 -24 320 244" aria-hidden="true"></svg>
+          <h3 id="libName"></h3>
+          <p id="libFocus" class="focus-pill"></p>
+          <p id="libHow" class="guide-how"></p>
+          <p id="libCaution" class="caution"></p>
+          <p class="muted tiny">Stages are only a rough guide. Pick what your surgeon or physio prescribed.</p>
+        </div>
+      </div>
+      <div class="dlg-foot">
+        <button id="btnLibCustom" class="btn ghost" type="button">+ Custom exercise</button>
+        <span class="spacer"></span>
+        <button id="btnLibAdd" class="btn primary" type="button">Add selected</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Exercise editor -->
+  <dialog id="dlgEx" class="dialog">
+    <form id="exForm" method="dialog" class="dlg-form">
+      <div class="dlg-head">
+        <h2 id="exDlgTitle">Edit exercise</h2>
+        <button class="icon-btn" value="cancel" formnovalidate aria-label="Close">✕</button>
+      </div>
+      <div class="dlg-body">
+        <label class="field"><span>Name</span>
+          <input id="fName" type="text" maxlength="60" required placeholder="e.g. Heel slides" />
+        </label>
+        <div class="two">
+          <label class="field"><span>Reps per set</span><input id="fReps" type="number" min="1" max="200" step="1" required /></label>
+          <label class="field"><span>Sets</span><input id="fSets" type="number" min="1" max="20" step="1" required /></label>
+        </div>
+        <div class="three">
+          <label class="field"><span>Up (s)</span><input id="fLift" type="number" min="0.5" max="30" step="0.5" required /></label>
+          <label class="field"><span>Hold (s)</span><input id="fHold" type="number" min="0" max="60" step="0.5" required /></label>
+          <label class="field"><span>Down (s)</span><input id="fLower" type="number" min="0" max="30" step="0.5" required /></label>
+        </div>
+        <label class="field"><span>Rest between sets (s)</span>
+          <input id="fRest" type="number" min="0" max="600" step="5" required />
+        </label>
+        <label class="field"><span>Notes</span>
+          <textarea id="fNotes" rows="3" maxlength="300" placeholder="Form tips, side, equipment…"></textarea>
+        </label>
+      </div>
+      <div class="dlg-foot">
+        <button id="btnDelete" class="btn danger" type="button">Delete</button>
+        <span class="spacer"></span>
+        <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+        <button id="btnSaveEx" class="btn primary" value="save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script src="library.js?v=3"></script>
+  <script src="vendor/three.min.js"></script>
+  <script src="anim.js?v=4"></script>
+  <script src="anim3d.js?v=2"></script>
+  <script src="app.js?v=6"></script>
+</body>
+</html>
