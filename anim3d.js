@@ -139,7 +139,7 @@
       this.is3d = true;
       this.canvas = document.createElement('canvas');
       this.canvas.className = 'guide3d';
-      this.canvas.title = 'Drag to rotate · double-click to reset';
+      this.canvas.dataset.tip = 'Drag to rotate the figure. Double-click to reset the view.';
       svg.style.display = 'none';
       svg.after(this.canvas);
       this.renderer = new T.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });

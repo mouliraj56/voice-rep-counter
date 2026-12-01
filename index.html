@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0b1020" />
   <title>RepVoice – Physio Rep Counter</title>
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <div class="app">
@@ -20,10 +20,11 @@
         </div>
       </div>
       <div class="top-actions">
-        <button id="btnVoiceCmd" class="chip" type="button" title="Say: pause, resume, skip, stop">
+        <button id="btnVoiceCmd" class="chip" type="button" data-tip="Hands-free control. Turn on, then say “pause”, “resume”, “skip”, “stop” or “start”.">
           <span class="dot"></span><span id="voiceCmdLabel">Voice commands off</span>
         </button>
-        <button id="btnSettings" class="icon-btn" type="button" aria-label="Settings">
+        <button id="btnHelp" class="icon-btn help-btn" type="button" aria-label="Quick tour" data-tip="Quick tour of the app">?</button>
+        <button id="btnSettings" class="icon-btn" type="button" aria-label="Settings" data-tip="Settings: voice, counting, animation and colours">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
         </button>
       </div>
@@ -33,10 +34,18 @@
       <aside class="card list-card">
         <div class="card-head">
           <h2>Exercises</h2>
-          <button id="btnAdd" class="btn small ghost" type="button">+ Add</button>
+          <div class="head-btns">
+            <button id="btnManage" class="btn small ghost" type="button" aria-pressed="false" data-tip="Reorder or remove exercises">Manage</button>
+            <button id="btnAdd" class="btn small ghost" type="button" data-tip="Pick exercises from the library. Untick to remove.">+ Add</button>
+          </div>
         </div>
+        <p id="manageHint" class="manage-hint" hidden>Drag ⠿ or use ↑ ↓ to change the order. ✕ removes an exercise.</p>
         <ul id="exList" class="ex-list"></ul>
-        <div class="today">
+        <div id="exEmpty" class="ex-empty" hidden>
+          <p>Your plan is empty.</p>
+          <button id="btnPickEmpty" class="btn primary small" type="button">Pick exercises</button>
+        </div>
+        <div class="today" data-tip="Sets finished today across all exercises. Starts fresh each day.">
           <div class="today-row"><span>Today's progress</span><strong id="todayText">0 / 0 sets</strong></div>
           <div class="today-bar"><i id="todayFill"></i></div>
         </div>
@@ -49,13 +58,13 @@
             <h1 id="exName">Exercise</h1>
             <p id="exMeta" class="muted"></p>
           </div>
-          <button id="btnEdit" class="btn small ghost" type="button">Edit</button>
+          <button id="btnEdit" class="btn small ghost" type="button" data-tip="Change reps, sets and timings for this exercise">Edit</button>
         </div>
 
         <div class="player-body">
         <div id="guide" class="guide">
           <svg id="guideSvg" viewBox="0 -24 320 244" role="img" aria-label="Exercise animation"></svg>
-          <p id="focusPill" class="focus-pill"></p>
+          <p id="focusPill" class="focus-pill" data-tip="The muscle to concentrate on. It glows red in the animation."></p>
           <p id="guideHow" class="guide-how"></p>
           <p id="guideCaution" class="caution"></p>
         </div>
@@ -79,22 +88,22 @@
         </div>
 
         <div class="phase-bar" aria-hidden="true"><i id="phaseFill"></i></div>
-        <div id="setDots" class="set-dots"></div>
+        <div id="setDots" class="set-dots" data-tip="Sets for this exercise. Filled ones are done today."></div>
 
         <div class="controls">
-          <button id="btnStop" class="btn round ghost" type="button" title="Stop" aria-label="Stop">
+          <button id="btnStop" class="btn round ghost" type="button" aria-label="Stop" data-tip="Stop and reset this exercise">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
           </button>
-          <button id="btnMain" class="btn round primary big" type="button" aria-label="Start">
+          <button id="btnMain" class="btn round primary big" type="button" aria-label="Start" data-tip="Start counting (Space)">
             <span id="mainIcon"></span>
           </button>
-          <button id="btnSkip" class="btn round ghost" type="button" title="Skip" aria-label="Skip">
+          <button id="btnSkip" class="btn round ghost" type="button" aria-label="Skip" data-tip="Skip the rest or countdown, or move past this exercise">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M5 5l9 7-9 7V5zm11 0h3v14h-3V5z"/></svg>
           </button>
         </div>
         <p id="mainLabel" class="hint">Press Start or hit Space</p>
 
-        <label class="switch-row">
+        <label class="switch-row" data-tip="When an exercise finishes, start the next one in the list">
           <input id="autoAdvance" type="checkbox" />
           <span class="switch"></span>
           <span>Continue to the next exercise automatically</span>
@@ -121,7 +130,7 @@
         <h3>Voice</h3>
         <label class="field"><span>Voice</span>
           <input id="voiceSearch" type="search" placeholder="Search voices, e.g. David, India, English" autocomplete="off" />
-          <select id="voiceSelect" data-set="voiceURI"></select>
+          <select id="voiceSelect" data-set="voiceURI" data-tip="Voices come from your device. Phones often offer more languages."></select>
           <small id="voiceCount" class="muted tiny"></small>
         </label>
         <label class="field"><span>Speed <output data-out="rate"></output></span>
@@ -133,20 +142,20 @@
         <label class="field"><span>Volume <output data-out="volume"></output></span>
           <input type="range" min="0.1" max="1" step="0.05" data-set="volume" />
         </label>
-        <button id="btnTestVoice" class="btn small ghost" type="button">▶ Test voice</button>
+        <button id="btnTestVoice" class="btn small ghost" type="button" data-tip="Hear the selected voice, speed and pitch">▶ Test voice</button>
 
         <h3>Counting</h3>
         <label class="field"><span>Count</span>
-          <select data-set="countDir">
+          <select data-set="countDir" data-tip="Count up from 1, or down to 1">
             <option value="up">Up (1, 2, 3 …)</option>
             <option value="down">Down (10, 9, 8 …)</option>
           </select>
         </label>
         <label class="field"><span>Get-ready countdown (seconds)</span>
-          <input type="number" min="0" max="30" step="1" data-set="countdown" />
+          <input type="number" min="0" max="30" step="1" data-set="countdown" data-tip="Seconds to get into position before the first rep" />
         </label>
         <label class="field"><span>Muscle-focus coaching lines</span>
-          <select data-set="coachEvery">
+          <select data-set="coachEvery" data-tip="Short spoken reminders about which muscle to tighten">
             <option value="0">Off</option>
             <option value="1">Every rep</option>
             <option value="2">Every 2nd rep</option>
@@ -154,11 +163,11 @@
             <option value="5">Every 5th rep</option>
           </select>
         </label>
-        <label class="check"><input type="checkbox" data-set="showGuide" /><span>Show exercise animation</span></label>
-        <label class="check"><input type="checkbox" data-set="guide3d" /><span>3D animation (drag to rotate)</span></label>
-        <label class="check"><input type="checkbox" data-set="cues" /><span>Say “hold” and “down” cues</span></label>
-        <label class="check"><input type="checkbox" data-set="encourage" /><span>Encouragement (halfway, last one)</span></label>
-        <label class="check"><input type="checkbox" data-set="beep" /><span>Beeps for countdown and set end</span></label>
+        <label class="check" data-tip="A moving figure that demonstrates each exercise"><input type="checkbox" data-set="showGuide" /><span>Show exercise animation</span></label>
+        <label class="check" data-tip="A 3D figure you can rotate. Turn off for the simpler 2D drawing, or to save battery."><input type="checkbox" data-set="guide3d" /><span>3D animation (drag to rotate)</span></label>
+        <label class="check" data-tip="The voice says “hold” and “down” during each rep"><input type="checkbox" data-set="cues" /><span>Say “hold” and “down” cues</span></label>
+        <label class="check" data-tip="A short boost at halfway and on the last rep"><input type="checkbox" data-set="encourage" /><span>Encouragement (halfway, last one)</span></label>
+        <label class="check" data-tip="Beep during the get-ready countdown and when a set ends"><input type="checkbox" data-set="beep" /><span>Beeps for countdown and set end</span></label>
 
         <h3>Look</h3>
         <label class="field"><span>Theme</span>
@@ -174,8 +183,8 @@
 
         <h3>Data</h3>
         <div class="row-btns">
-          <button id="btnClearToday" class="btn small ghost" type="button">Clear today's progress</button>
-          <button id="btnResetAll" class="btn small danger" type="button">Restore prescribed plan</button>
+          <button id="btnClearToday" class="btn small ghost" type="button" data-tip="Mark all of today's sets as not done">Clear today's progress</button>
+          <button id="btnResetAll" class="btn small danger" type="button" data-tip="Replace your list with the exercises from your prescription">Restore prescribed plan</button>
         </div>
       </div>
     </form>
@@ -192,6 +201,7 @@
         <input id="libSearch" type="search" placeholder="Search e.g. quads, SLR, bridge, calf…" />
         <div id="libCats" class="chips"></div>
         <div id="libStages" class="chips small"></div>
+        <p class="muted lib-hint">Ticked exercises are in your plan. Tick to add, untick to remove, then press the button below.</p>
       </div>
       <div class="lib-main">
         <ul id="libList" class="lib-list"></ul>
@@ -205,9 +215,9 @@
         </div>
       </div>
       <div class="dlg-foot">
-        <button id="btnLibCustom" class="btn ghost" type="button">+ Custom exercise</button>
+        <button id="btnLibCustom" class="btn ghost" type="button" data-tip="Make your own exercise with your own timings">+ Custom exercise</button>
         <span class="spacer"></span>
-        <button id="btnLibAdd" class="btn primary" type="button">Add selected</button>
+        <button id="btnLibAdd" class="btn primary" type="button" data-tip="Add the newly ticked exercises and remove the unticked ones">No changes</button>
       </div>
     </div>
   </dialog>
@@ -240,7 +250,7 @@
         </label>
       </div>
       <div class="dlg-foot">
-        <button id="btnDelete" class="btn danger" type="button">Delete</button>
+        <button id="btnDelete" class="btn danger" type="button" data-tip="Remove from your plan (you can undo)">Remove</button>
         <span class="spacer"></span>
         <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
         <button id="btnSaveEx" class="btn primary" value="save">Save</button>
@@ -252,7 +262,7 @@
   <script src="library.js?v=3"></script>
   <script src="vendor/three.min.js"></script>
   <script src="anim.js?v=4"></script>
-  <script src="anim3d.js?v=2"></script>
-  <script src="app.js?v=6"></script>
+  <script src="anim3d.js?v=3"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

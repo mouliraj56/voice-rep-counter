@@ -33,7 +33,7 @@
     countDir: 'up', countdown: 3, coachEvery: 3, showGuide: true, guide3d: true,
     cues: true, encourage: true, beep: true,
     theme: 'dark', accent: '#2dd4bf',
-    voiceCmd: false, autoAdvance: false,
+    voiceCmd: false, autoAdvance: false, tourDone: false,
   };
 
   const ACCENTS = ['#2dd4bf', '#38bdf8', '#a78bfa', '#f472b6', '#fb923c', '#a3e635'];
@@ -43,7 +43,7 @@
 
   // Older saved data had plain-text names. Give them library links (animation + coaching).
   function upgrade(st) {
-    if (st.exercises.every(e => LEGACY.includes(e.name))) {
+    if (st.exercises.length && st.exercises.every(e => LEGACY.includes(e.name))) {
       st.exercises = defaultExercises();
       st.selectedId = null; st.log = {};
       return;
@@ -59,7 +59,7 @@
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(KEY));
-      if (s && Array.isArray(s.exercises) && s.exercises.length) {
+      if (s && Array.isArray(s.exercises)) {
         const out = {
           settings: { ...defaultSettings, ...s.settings },
           exercises: s.exercises,
@@ -85,12 +85,20 @@
 
   /* ---------- Toast ---------- */
   let toastTimer;
-  function toast(msg) {
+  // `action` = { label, fn } adds a button such as Undo and keeps the toast up longer
+  function toast(msg, action) {
     const t = $('#toast');
     t.textContent = msg;
+    if (action) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'toast-action'; b.textContent = action.label;
+      b.addEventListener('click', () => { b.disabled = true; t.classList.remove('show'); action.fn(); }, { once: true });
+      t.appendChild(b);
+    }
+    t.classList.toggle('has-action', !!action);
     t.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+    toastTimer = setTimeout(() => t.classList.remove('show'), action ? 6000 : 2400);
   }
 
   /* ---------- Speech & sound ---------- */
@@ -220,29 +228,137 @@
     if (LP.guide && LP.guide.is3d && LP.view && $('#dlgLib').open) previewLib(libById(LP.view));
   }
 
+  let managing = false;
+
   function renderList() {
     const list = $('#exList');
+    const cur = current();
+    const n = state.exercises.length;
+    if (!n) managing = false;
     list.innerHTML = '';
     let total = 0, done = 0;
     state.exercises.forEach((e, i) => {
       const d = doneSets(e.id);
       total += e.sets; done += Math.min(d, e.sets);
       const li = document.createElement('li');
+      li.dataset.id = e.id;
       const finished = d >= e.sets;
       li.innerHTML = `
-        <button type="button" class="ex-item ${e.id === current().id ? 'active' : ''} ${finished ? 'done' : ''}" data-id="${e.id}">
+        ${managing ? '<span class="drag-handle" aria-hidden="true" data-tip="Drag to reorder">⠿</span>' : ''}
+        <button type="button" class="ex-item ${cur && e.id === cur.id ? 'active' : ''} ${finished ? 'done' : ''}" data-id="${e.id}">
           <span class="ex-badge">${finished ? '✓' : i + 1}</span>
           <span class="ex-info"><b></b><span>${e.sets} × ${e.reps}${e.hold ? ` · hold ${e.hold}s` : ''} · ${Math.min(d, e.sets)}/${e.sets} done</span></span>
-        </button>`;
+        </button>
+        ${managing ? `<span class="ex-tools">
+          <button type="button" class="tool" data-act="up" aria-label="Move up" data-tip="Move up" ${i === 0 ? 'disabled' : ''}>↑</button>
+          <button type="button" class="tool" data-act="down" aria-label="Move down" data-tip="Move down" ${i === n - 1 ? 'disabled' : ''}>↓</button>
+          <button type="button" class="tool danger" data-act="remove" aria-label="Remove" data-tip="Remove from your plan (you can undo)">✕</button>
+        </span>` : ''}`;
       li.querySelector('b').textContent = e.name;
       list.appendChild(li);
     });
+    $('#exEmpty').hidden = n > 0;
+    $('#manageHint').hidden = !managing;
+    $('.list-card').classList.toggle('managing', managing);
+    const mb = $('#btnManage');
+    mb.textContent = managing ? 'Done' : 'Manage';
+    mb.setAttribute('aria-pressed', String(managing));
+    mb.dataset.tip = managing ? 'Finish rearranging' : 'Reorder or remove exercises';
+    mb.disabled = !n;
     $('#todayText').textContent = `${done} / ${total} sets`;
     $('#todayFill').style.width = total ? `${(done / total) * 100}%` : '0';
   }
 
+  /* ---------- Rearranging and removing ---------- */
+  function setManaging(on) {
+    if (on && run.running) return toast('Stop the current exercise first');
+    managing = on && state.exercises.length > 0;
+    renderList();
+  }
+
+  function moveExercise(id, dir, act) {
+    const i = idxOf(id), j = i + dir;
+    if (i < 0 || j < 0 || j >= state.exercises.length) return;
+    const [e] = state.exercises.splice(i, 1);
+    state.exercises.splice(j, 0, e);
+    save(); renderList();
+    // Keep focus on the moved row so the arrow can be pressed again
+    const row = $(`#exList li[data-id="${id}"]`);
+    const btn = row && (row.querySelector(`[data-act="${act}"]:not(:disabled)`) || row.querySelector('[data-act]:not(:disabled)'));
+    if (btn) btn.focus();
+  }
+
+  function removeExercise(id) {
+    const i = idxOf(id);
+    if (i < 0) return;
+    const [e] = state.exercises.splice(i, 1);
+    if (state.selectedId === id) state.selectedId = (state.exercises[i] || state.exercises[i - 1] || {}).id || null;
+    save(); renderList(); renderPlayer();
+    toast(`Removed “${e.name}”`, {
+      label: 'Undo',
+      fn: () => {
+        state.exercises.splice(Math.min(i, state.exercises.length), 0, e);
+        state.selectedId = e.id;
+        save(); renderList(); renderPlayer();
+      },
+    });
+  }
+
+  // Drag by the ⠿ handle. Uses pointer events so it works with touch as well as a mouse.
+  function bindReorder() {
+    const list = $('#exList');
+    let drag = null;
+    const follow = y => { drag.li.style.transform = `translateY(${y - drag.y}px)`; };
+    list.addEventListener('pointerdown', e => {
+      const h = e.target.closest('.drag-handle');
+      if (!h || run.running) return;
+      e.preventDefault();
+      h.setPointerCapture(e.pointerId);
+      drag = { li: h.closest('li'), y: e.clientY };
+      drag.li.classList.add('dragging');
+    });
+    list.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const { li } = drag;
+      follow(e.clientY);
+      const r = li.getBoundingClientRect(), mid = r.top + r.height / 2;
+      const prev = li.previousElementSibling, next = li.nextElementSibling;
+      const midOf = el => { const b = el.getBoundingClientRect(); return b.top + b.height / 2; };
+      let swap = null;
+      if (prev && mid < midOf(prev)) swap = () => list.insertBefore(li, prev);
+      else if (next && mid > midOf(next)) swap = () => list.insertBefore(next, li);
+      if (swap) {
+        // Moving the row in the list shifts its resting place; adjust so it stays under the pointer
+        const before = li.offsetTop;
+        swap();
+        drag.y += li.offsetTop - before;
+        follow(e.clientY);
+      }
+    });
+    const end = () => {
+      if (!drag) return;
+      drag.li.classList.remove('dragging');
+      drag.li.style.transform = '';
+      drag = null;
+      const order = $$('#exList > li').map(l => l.dataset.id);
+      state.exercises.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+      save(); renderList();
+    };
+    list.addEventListener('pointerup', end);
+    list.addEventListener('pointercancel', end);
+  }
+
   function renderPlayer() {
     const e = current();
+    $('#player').classList.toggle('empty', !e);
+    if (!e) {
+      $('#exName').textContent = 'No exercises yet';
+      $('#exMeta').textContent = 'Press “+ Add” or “Pick exercises” to choose the exercises your physio prescribed.';
+      $('#exNotes').textContent = '';
+      renderGuide(null);
+      setPhase('', 'Ready', 0);
+      return;
+    }
     $('#exName').textContent = e.name;
     $('#exMeta').textContent =
       `${e.sets} sets × ${e.reps} reps · up ${e.lift}s${e.hold ? ` · hold ${e.hold}s` : ''}${e.lower ? ` · down ${e.lower}s` : ''} · rest ${e.rest}s`;
@@ -326,6 +442,7 @@
     p.classList.toggle('paused', run.paused);
     $('#mainIcon').innerHTML = run.running && !run.paused ? ICON_PAUSE : ICON_PLAY;
     $('#btnMain').setAttribute('aria-label', run.running && !run.paused ? 'Pause' : 'Start');
+    $('#btnMain').dataset.tip = !run.running ? 'Start counting (Space)' : run.paused ? 'Resume (Space)' : 'Pause (Space)';
     $('#mainLabel').textContent = !run.running ? 'Press Start or hit Space'
       : run.paused ? 'Paused – press play to continue' : 'Press pause or say “pause”';
     $('#btnStop').disabled = !run.running;
@@ -463,6 +580,8 @@
 
   async function start() {
     if (run.running) { if (run.paused) resume(); return; }
+    if (!state.exercises.length) return toast('Add an exercise first');
+    if (managing) { managing = false; renderList(); }
     run.running = true; run.paused = false; run.skipEx = false; run.skipWait = false;
     const token = ++run.token;
     setRunUI();
@@ -648,7 +767,7 @@
     $('#fName').value = e.name; $('#fReps').value = e.reps; $('#fSets').value = e.sets;
     $('#fLift').value = e.lift; $('#fHold').value = e.hold; $('#fLower').value = e.lower;
     $('#fRest').value = e.rest; $('#fNotes').value = e.notes || '';
-    $('#btnDelete').style.display = id && state.exercises.length > 1 ? '' : 'none';
+    $('#btnDelete').style.display = id ? '' : 'none';
     $('#dlgEx').showModal();
   }
 
@@ -666,7 +785,8 @@
   }
 
   /* ---------- Exercise library picker ---------- */
-  const LP = { cat: 'all', stage: 'all', q: '', picked: new Set(), view: null, guide: null };
+  // picked = ticked library ids; inPlan = ids that were in the plan when the library opened
+  const LP = { cat: 'all', stage: 'all', q: '', picked: new Set(), inPlan: new Set(), view: null, guide: null };
   const catName = id => (LIB_CATS.find(c => c.id === id) || {}).name || '';
   const stageName = id => (LIB_STAGES.find(c => c.id === id) || {}).name || '';
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -684,17 +804,30 @@
     $('#libStages').innerHTML = chip('stage', 'all', 'Any stage') + LIB_STAGES.map(c => chip('stage', c.id, c.name)).join('');
   }
 
+  function libChanges() {
+    return {
+      add: LIB.filter(l => LP.picked.has(l.id) && !LP.inPlan.has(l.id)),
+      remove: [...LP.inPlan].filter(id => !LP.picked.has(id)),
+    };
+  }
+
   function renderLibList() {
     const items = libVisible();
-    const inPlan = id => state.exercises.some(e => e.libId === id);
-    $('#libList').innerHTML = items.length ? items.map(l => `
-      <li class="lib-item ${LP.view === l.id ? 'view' : ''} ${inPlan(l.id) ? 'in-plan' : ''}" data-id="${l.id}">
-        <input type="checkbox" tabindex="-1" ${LP.picked.has(l.id) ? 'checked' : ''} />
+    $('#libList').innerHTML = items.length ? items.map(l => {
+      const was = LP.inPlan.has(l.id), on = LP.picked.has(l.id);
+      const [cls, tag] = was && on ? ['in-plan', 'In plan'] : was ? ['removing', 'Will remove'] : on ? ['adding', 'Will add']
+        : ['', stageName(l.stage).split(' ')[0]];
+      return `
+      <li class="lib-item ${LP.view === l.id ? 'view' : ''} ${cls}" data-id="${l.id}">
+        <input type="checkbox" tabindex="-1" ${on ? 'checked' : ''} />
         <div><b>${esc(l.name)}</b><small>${esc(l.focus)}</small></div>
-        <span class="tag">${inPlan(l.id) ? 'In plan' : stageName(l.stage).split(' ')[0]}</span>
-      </li>`).join('') : '<li class="lib-empty">No exercises match. Try another word or add a custom exercise.</li>';
-    $('#btnLibAdd').textContent = LP.picked.size ? `Add ${LP.picked.size} selected` : 'Add selected';
-    $('#btnLibAdd').disabled = !LP.picked.size;
+        <span class="tag">${tag}</span>
+      </li>`;
+    }).join('') : '<li class="lib-empty">No exercises match. Try another word or add a custom exercise.</li>';
+    const { add, remove } = libChanges();
+    const parts = [add.length && `Add ${add.length}`, remove.length && `Remove ${remove.length}`].filter(Boolean);
+    $('#btnLibAdd').textContent = parts.length ? parts.join(' · ') : 'No changes';
+    $('#btnLibAdd').disabled = !parts.length;
   }
 
   function previewLib(l) {
@@ -709,7 +842,9 @@
   }
 
   function openLibrary() {
-    LP.picked.clear(); LP.q = ''; $('#libSearch').value = '';
+    LP.inPlan = new Set(state.exercises.map(e => e.libId).filter(Boolean));
+    LP.picked = new Set(LP.inPlan);
+    LP.q = ''; $('#libSearch').value = '';
     renderLibChips(); renderLibList();
     $('#dlgLib').showModal();
     const first = libVisible()[0];
@@ -717,14 +852,23 @@
     renderLibList();
   }
 
-  function addPicked() {
-    const added = LIB.filter(l => LP.picked.has(l.id)).map(l => fromLib(l));
-    if (!added.length) return;
+  function applyLibrary() {
+    const { add, remove } = libChanges();
+    if (!add.length && !remove.length) return;
+    const before = { exercises: state.exercises.slice(), selectedId: state.selectedId };
+    const gone = new Set(remove);
+    state.exercises = state.exercises.filter(e => !gone.has(e.libId));
+    const added = add.map(l => fromLib(l));
     state.exercises.push(...added);
-    state.selectedId = added[0].id;
+    if (added.length) state.selectedId = added[0].id;
+    else if (idxOf(state.selectedId) < 0) state.selectedId = (state.exercises[0] || {}).id || null;
     save(); renderList(); renderPlayer();
     $('#dlgLib').close();
-    toast(`${added.length} exercise${added.length > 1 ? 's' : ''} added to your plan`);
+    const what = [added.length && `${added.length} added`, remove.length && `${remove.length} removed`].filter(Boolean).join(', ');
+    toast(`Plan updated: ${what}`, {
+      label: 'Undo',
+      fn: () => { Object.assign(state, before); save(); renderList(); renderPlayer(); },
+    });
   }
 
   function bindLibrary() {
@@ -747,13 +891,191 @@
       if (LP.picked.has(id)) LP.picked.delete(id); else LP.picked.add(id);
       previewLib(libById(id)); renderLibList();
     });
-    $('#btnLibAdd').addEventListener('click', addPicked);
+    $('#btnLibAdd').addEventListener('click', applyLibrary);
     $('#btnLibCustom').addEventListener('click', () => { dlg.close(); openEditor(null); });
+  }
+
+  /* ---------- Hover / focus tips ----------
+     Any element with data-tip shows a small tip: on mouse hover, on keyboard focus,
+     or on a long press with touch (the press then does not count as a tap). */
+  function bindTips() {
+    const tip = document.createElement('div');
+    tip.className = 'tip'; tip.setAttribute('role', 'tooltip');
+    let shown = null, pending = null, timer = 0, autoHide = 0, press = null, eatClick = false, lastPointer = 'mouse';
+
+    function show(el) {
+      const text = el.dataset.tip;
+      if (!text || !el.isConnected) return;
+      // Open modal dialogs sit in the top layer, so the tip has to live inside them to be seen
+      const host = el.closest('dialog[open]') || document.body;
+      if (tip.parentNode !== host) host.appendChild(tip);
+      tip.textContent = text;
+      tip.style.left = '0px';
+      const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+      const below = r.top < h + 14;
+      tip.classList.toggle('below', below);
+      tip.style.left = `${clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8)}px`;
+      tip.style.top = `${below ? r.bottom + 8 : r.top - h - 8}px`;
+      tip.classList.add('show');
+      shown = el;
+    }
+    function hide() {
+      clearTimeout(timer); clearTimeout(autoHide);
+      shown = pending = null;
+      tip.classList.remove('show');
+    }
+    const cancelPress = () => { if (press) { clearTimeout(press.timer); press = null; } };
+
+    document.addEventListener('pointerover', e => {
+      if (e.pointerType !== 'mouse') return;
+      const el = e.target.closest('[data-tip]');
+      if (el === shown || el === pending) return;
+      hide();
+      if (el) { pending = el; timer = setTimeout(() => show(el), 350); }
+    });
+    document.addEventListener('pointerout', e => {
+      if (e.pointerType !== 'mouse') return;
+      const el = e.target.closest('[data-tip]');
+      if (el && !el.contains(e.relatedTarget)) hide();
+    });
+    document.addEventListener('focusin', e => {
+      const el = e.target.closest('[data-tip]');
+      if (el && e.target.matches(':focus-visible')) show(el);
+    });
+    document.addEventListener('focusout', hide);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+    window.addEventListener('scroll', hide, true);
+
+    document.addEventListener('pointerdown', e => {
+      hide(); cancelPress();
+      eatClick = false; lastPointer = e.pointerType;
+      if (e.pointerType === 'mouse') return;
+      const el = e.target.closest('[data-tip]');
+      if (!el) return;
+      press = {
+        x: e.clientX, y: e.clientY,
+        timer: setTimeout(() => { press = null; eatClick = true; show(el); autoHide = setTimeout(hide, 2600); }, 550),
+      };
+    });
+    document.addEventListener('pointermove', e => {
+      if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) cancelPress();
+    });
+    document.addEventListener('pointerup', cancelPress);
+    document.addEventListener('pointercancel', cancelPress);
+    document.addEventListener('click', e => {
+      if (!eatClick) return;
+      eatClick = false; e.preventDefault(); e.stopPropagation();
+    }, true);
+    document.addEventListener('contextmenu', e => {
+      if (lastPointer !== 'mouse' && e.target.closest('[data-tip]')) e.preventDefault();
+    });
+  }
+
+  /* ---------- First-visit tour ---------- */
+  const TOUR = [
+    { el: '#exList > li', title: 'Your exercise plan',
+      text: 'Each card in the list is one exercise. Tap it to open it. A tick means all its sets are done today.' },
+    { el: '#btnAdd', title: 'Add or remove exercises',
+      text: 'Opens the library of knee rehab exercises. Tick the ones your physio prescribed. Untick one to remove it.' },
+    { el: '#btnManage', title: 'Rearrange your list',
+      text: 'Drag ⠿ or use the ↑ ↓ buttons to change the order. ✕ removes an exercise, and you can undo it.' },
+    { el: '#guide', title: 'See how to do it',
+      text: 'The figure shows the movement. The red glow is the muscle to work. Drag the 3D figure to look from any side.' },
+    { el: '#btnMain', title: 'Start counting',
+      text: 'Press Start or the Space bar. The voice counts each rep and tells you when to hold and when to lower.' },
+    { el: '#btnVoiceCmd', title: 'Hands-free',
+      text: 'Turn on voice commands, then say “pause”, “resume”, “skip” or “stop” without touching the screen.' },
+    { el: '#btnSettings', title: 'Make it yours',
+      text: 'Change the voice, speed, counting style, animation and colours. Tip: hover over or long-press any button to see what it does.' },
+  ];
+  let tour = null;
+
+  function startTour() {
+    if (tour || run.running || document.querySelector('dialog[open]')) return;
+    const steps = TOUR.filter(s => { const el = $(s.el); return el && el.getClientRects().length; });
+    if (!steps.length) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'tour';
+    wrap.innerHTML = `
+      <div class="tour-hole"></div>
+      <div class="tour-pop" role="dialog" aria-modal="true" aria-labelledby="tourTitle">
+        <small class="tour-step"></small>
+        <h3 id="tourTitle"></h3>
+        <p></p>
+        <div class="tour-btns">
+          <button type="button" class="btn small ghost" data-t="skip">Skip tour</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn small ghost" data-t="back">Back</button>
+          <button type="button" class="btn small primary" data-t="next">Next</button>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap);
+    tour = { wrap, steps, i: 0, raf: 0 };
+    wrap.addEventListener('click', e => {
+      const b = e.target.closest('[data-t]');
+      if (!b) return;
+      if (b.dataset.t === 'skip') endTour();
+      else if (b.dataset.t === 'back') showStep(tour.i - 1);
+      else if (tour.i < tour.steps.length - 1) showStep(tour.i + 1);
+      else endTour();
+    });
+    document.addEventListener('keydown', tourKeys);
+    showStep(0);
+    const loop = () => { if (!tour) return; placeTour(); tour.raf = requestAnimationFrame(loop); };
+    loop();
+  }
+
+  function tourKeys(e) {
+    if (!tour) return;
+    if (e.key === 'Escape') endTour();
+    else if (e.key === 'ArrowRight') tour.wrap.querySelector('[data-t="next"]').click();
+    else if (e.key === 'ArrowLeft' && tour.i > 0) showStep(tour.i - 1);
+  }
+
+  function showStep(i) {
+    tour.i = i;
+    const s = tour.steps[i], pop = tour.wrap.querySelector('.tour-pop');
+    $(s.el).scrollIntoView({ block: 'center', behavior: 'smooth' });
+    pop.querySelector('.tour-step').textContent = `${i + 1} of ${tour.steps.length}`;
+    pop.querySelector('h3').textContent = s.title;
+    pop.querySelector('p').textContent = s.text;
+    pop.querySelector('[data-t="back"]').hidden = i === 0;
+    const next = pop.querySelector('[data-t="next"]');
+    next.textContent = i === tour.steps.length - 1 ? 'Got it' : 'Next';
+    next.focus({ preventScroll: true });
+  }
+
+  // Spotlight the target and put the bubble below, above, beside, or (if nothing fits) at the bottom
+  function placeTour() {
+    const el = $(tour.steps[tour.i].el);
+    if (!el) return;
+    const r = el.getBoundingClientRect(), pad = 6, gap = 12, m = 12;
+    const hole = tour.wrap.querySelector('.tour-hole'), pop = tour.wrap.querySelector('.tour-pop');
+    Object.assign(hole.style, {
+      left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px`,
+    });
+    const w = pop.offsetWidth, h = pop.offsetHeight, W = innerWidth, H = innerHeight;
+    const cx = clamp(r.left + r.width / 2 - w / 2, m, W - w - m), cy = clamp(r.top + r.height / 2 - h / 2, m, H - h - m);
+    let x = cx, y = H - h - m;
+    if (r.bottom + pad + gap + h <= H - m) y = r.bottom + pad + gap;
+    else if (r.top - pad - gap - h >= m) y = r.top - pad - gap - h;
+    else if (r.right + pad + gap + w <= W - m) { x = r.right + pad + gap; y = cy; }
+    else if (r.left - pad - gap - w >= m) { x = r.left - pad - gap - w; y = cy; }
+    pop.style.left = `${x}px`; pop.style.top = `${y}px`;
+  }
+
+  function endTour() {
+    if (!tour) return;
+    cancelAnimationFrame(tour.raf);
+    tour.wrap.remove();
+    document.removeEventListener('keydown', tourKeys);
+    tour = null;
+    S.tourDone = true; save();
   }
 
   /* ---------- Wire up ---------- */
   function init() {
-    if (!state.selectedId || idxOf(state.selectedId) < 0) state.selectedId = state.exercises[0].id;
+    if (!state.selectedId || idxOf(state.selectedId) < 0) state.selectedId = (state.exercises[0] || {}).id || null;
     applyTheme();
     $('#ringBar').style.strokeDasharray = CIRC;
     $('#ringBar').style.strokeDashoffset = CIRC;
@@ -765,16 +1087,30 @@
     bindLibrary();
     bindSettings();
     updateVoiceChip();
-    if (!SR) { $('#btnVoiceCmd').title = 'Voice commands need Chrome or Edge'; }
+    if (!SR) { $('#btnVoiceCmd').dataset.tip = 'Voice commands need Chrome or Edge'; }
     else if (S.voiceCmd) startRecognition();
+    bindTips();
+    bindReorder();
 
     renderList(); renderPlayer(); setRunUI();
 
     $('#exList').addEventListener('click', e => {
+      const tool = e.target.closest('.tool');
+      if (tool) {
+        const id = tool.closest('li').dataset.id, act = tool.dataset.act;
+        if (act === 'remove') removeExercise(id); else moveExercise(id, act === 'up' ? -1 : 1, act);
+        return;
+      }
       const b = e.target.closest('.ex-item');
       if (!b) return;
       if (run.running) return toast('Stop the current exercise first');
       select(b.dataset.id);
+    });
+    $('#btnManage').addEventListener('click', () => setManaging(!managing));
+    $('#btnPickEmpty').addEventListener('click', openLibrary);
+    $('#btnHelp').addEventListener('click', () => {
+      if (run.running) return toast('Stop the current exercise first');
+      startTour();
     });
     $('#btnMain').addEventListener('click', () => {
       if (!run.running) start(); else if (run.paused) resume(); else pause();
@@ -784,26 +1120,28 @@
     $('#btnVoiceCmd').addEventListener('click', toggleVoiceCmd);
     $('#btnSettings').addEventListener('click', () => { syncSettingsUI(); $('#dlgSettings').showModal(); });
     $('#btnAdd').addEventListener('click', () => { if (run.running) return toast('Stop the current exercise first'); openLibrary(); });
-    $('#btnEdit').addEventListener('click', () => { if (run.running) return toast('Stop the current exercise first'); openEditor(current().id); });
+    $('#btnEdit').addEventListener('click', () => {
+      if (run.running) return toast('Stop the current exercise first');
+      if (current()) openEditor(current().id);
+    });
 
     $('#exForm').addEventListener('submit', e => {
       if (e.submitter && e.submitter.value === 'save') saveEditor();
     });
     $('#btnDelete').addEventListener('click', () => {
-      if (!confirm('Delete this exercise?')) return;
-      state.exercises = state.exercises.filter(x => x.id !== editingId);
-      state.selectedId = state.exercises[0].id;
-      save(); renderList(); renderPlayer();
       $('#dlgEx').close();
+      removeExercise(editingId);
     });
     $$('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 
     document.addEventListener('keydown', e => {
-      if (e.code !== 'Space' || /INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
+      if (e.code !== 'Space' || tour || /INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
       e.preventDefault();
       $('#btnMain').click();
     });
     matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => S.theme === 'auto' && applyTheme());
+
+    if (!S.tourDone) setTimeout(startTour, 700);
   }
 
   init();
